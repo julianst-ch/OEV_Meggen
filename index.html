@@ -7,11 +7,24 @@
     <style>
         body { background: #003366; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 11px; margin: 0; overflow: hidden; }
         
-        /* Black on white clock in the upper left corner */
+        /* Left: Current Time */
         #clock { 
             position: absolute; 
             top: 11px; 
             left: 11px; 
+            background: #ffffff; 
+            color: #000000; 
+            padding: 3px 7px; 
+            font-weight: bold; 
+            font-size: 14px; 
+            border-radius: 4px; 
+        }
+
+        /* Right: Countdown to next bus */
+        #countdown { 
+            position: absolute; 
+            top: 11px; 
+            right: 11px; 
             background: #ffffff; 
             color: #000000; 
             padding: 3px 7px; 
@@ -30,17 +43,35 @@
 </head>
 <body>
     <div id="clock">--:--</div>
+    <div id="countdown">--m --s</div>
 
     <div class="title" id="station-name">LADE ABFAHRTEN...</div>
     <div id="board"></div>
 
     <script>
         const station = 'Meggen, Lerchenbühl'; 
+        let countdownSeconds = -1; // Local total seconds remaining tracker
 
-        // Live clock logic (updates every second)
-        function updateClock() {
+        // Simple loop that ticks every second
+        function tick() {
+            // 1. Keep the standard clock updating normally
             const now = new Date();
             document.getElementById('clock').innerText = now.toLocaleTimeString('de-CH', {hour: '2-digit', minute:'2-digit'});
+            
+            // 2. Count down the remaining seconds manually
+            if (countdownSeconds < 0) {
+                document.getElementById('countdown').innerText = '--m --s';
+                return;
+            }
+            
+            if (countdownSeconds > 0) {
+                countdownSeconds--; // Subtract exactly 1 second manually
+            }
+            
+            const minutes = Math.floor(countdownSeconds / 60);
+            const seconds = countdownSeconds % 60;
+            
+            document.getElementById('countdown').innerText = `${minutes}m ${seconds.toString().padStart(2, '0')}s`;
         }
 
         async function updateBoard() {
@@ -51,6 +82,23 @@
                 document.getElementById('station-name').innerText = data.station.name.toUpperCase();
                 
                 let html = '';
+                
+                // Calculate initial countdown state directly upon loading
+                if (data.stationboard && data.stationboard.length > 0) {
+                    const firstBus = data.stationboard[0];
+                    const targetString = (firstBus.stop.prognosis && firstBus.stop.prognosis.departure) 
+                        ? firstBus.stop.prognosis.departure 
+                        : firstBus.stop.departure;
+                        
+                    const targetTime = new Date(targetString);
+                    const loadTime = new Date();
+                    
+                    // Set the counter to absolute remaining seconds at loading time
+                    countdownSeconds = Math.max(0, Math.floor((targetTime - loadTime) / 1000));
+                } else {
+                    countdownSeconds = -1;
+                }
+                
                 data.stationboard.forEach(dep => {
                     const time = new Date(dep.stop.departure).toLocaleTimeString('de-CH', {hour: '2-digit', minute:'2-digit'});
                     
@@ -86,12 +134,12 @@
             }
         }
 
-        // Initialize and set timers
-        updateClock();
-        setInterval(updateClock, 1000); // Clock updates every 1 second
+        // Run loops
+        tick();
+        setInterval(tick, 1000); // Ticks down manually every 1 second
 
         updateBoard();
-        setInterval(updateBoard, 30000); // Timetable updates every 30 seconds
+        setInterval(updateBoard, 30000); // Refreshes baseline loading numbers every 30 seconds
     </script>
 </body>
 </html>
