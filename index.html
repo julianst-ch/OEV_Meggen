@@ -7,7 +7,7 @@
     <style>
         body { background: #003366; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 11px; margin: 0; overflow: hidden; }
         
-        /* Left: Current Time */
+        /* True real-time clock (updates normally every second) */
         #clock { 
             position: absolute; 
             top: 11px; 
@@ -20,7 +20,7 @@
             border-radius: 4px; 
         }
 
-        /* Right: Countdown to next bus */
+        /* Countdown badge (counts down manually second-by-second) */
         #countdown { 
             position: absolute; 
             top: 11px; 
@@ -37,7 +37,9 @@
         .row { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid #dae3f2; font-size: 18px; }
         .time { color: #fff; width: 60px; font-weight: bold; }
         .delay-col { color: #ff9500; width: 45px; font-weight: bold; font-size: 18px; }
-        .line { color: #fff; width: 45px; font-weight: bold; margin-bottom: 0px; margin-top: 0px; }
+        
+        /* Adjusted width and added horizontal spacing to separate from destination text */
+        .line { color: #fff; width: 40px; font-weight: bold; margin-right: 15px; }
         .dest { flex-grow: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     </style>
 </head>
@@ -50,22 +52,22 @@
 
     <script>
         const station = 'Meggen, Lerchenbühl'; 
-        let countdownSeconds = -1; // Local total seconds remaining tracker
+        let countdownSeconds = -1; 
 
-        // Simple loop that ticks every second
+        // 1. Core Clock & Manual Ticker Loop (Runs every 1 second)
         function tick() {
-            // 1. Keep the standard clock updating normally
+            // Clock always shows true, regular system time
             const now = new Date();
             document.getElementById('clock').innerText = now.toLocaleTimeString('de-CH', {hour: '2-digit', minute:'2-digit'});
             
-            // 2. Count down the remaining seconds manually
+            // Only the countdown drops down manually second-by-second
             if (countdownSeconds < 0) {
                 document.getElementById('countdown').innerText = '--m --s';
                 return;
             }
             
             if (countdownSeconds > 0) {
-                countdownSeconds--; // Subtract exactly 1 second manually
+                countdownSeconds--; 
             }
             
             const minutes = Math.floor(countdownSeconds / 60);
@@ -74,6 +76,7 @@
             document.getElementById('countdown').innerText = `${minutes}m ${seconds.toString().padStart(2, '0')}s`;
         }
 
+        // 2. Regular Board Update Loop (Runs every 30 seconds from network)
         async function updateBoard() {
             try {
                 const res = await fetch(`https://transport.opendata.ch/v1/stationboard?station=${encodeURIComponent(station)}&limit=8`);
@@ -83,7 +86,7 @@
                 
                 let html = '';
                 
-                // Calculate initial countdown state directly upon loading
+                // Grab a fresh baseline snapshot for the countdown upon every regular load
                 if (data.stationboard && data.stationboard.length > 0) {
                     const firstBus = data.stationboard[0];
                     const targetString = (firstBus.stop.prognosis && firstBus.stop.prognosis.departure) 
@@ -93,12 +96,12 @@
                     const targetTime = new Date(targetString);
                     const loadTime = new Date();
                     
-                    // Set the counter to absolute remaining seconds at loading time
                     countdownSeconds = Math.max(0, Math.floor((targetTime - loadTime) / 1000));
                 } else {
                     countdownSeconds = -1;
                 }
                 
+                // Regularly rebuild the timetable rows
                 data.stationboard.forEach(dep => {
                     const time = new Date(dep.stop.departure).toLocaleTimeString('de-CH', {hour: '2-digit', minute:'2-digit'});
                     
@@ -134,12 +137,12 @@
             }
         }
 
-        // Run loops
+        // Initialize timers
         tick();
-        setInterval(tick, 1000); // Ticks down manually every 1 second
+        setInterval(tick, 1000); // Handled every 1 second (True clock + manual countdown step)
 
         updateBoard();
-        setInterval(updateBoard, 30000); // Refreshes baseline loading numbers every 30 seconds
+        setInterval(updateBoard, 30000); // Handled every 30 seconds (Regular network refresh for everything else)
     </script>
 </body>
 </html>
